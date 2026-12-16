@@ -135,3 +135,5 @@ $ ./start.sh
 🤝 Thanks for using TarsGo
 📚 Tutorial: https://tarscloud.github.io/TarsDocs/
 ```
+
+参见 [Go 统一编译器预览指南](../../../TARSC.zh.md)，了解 tars2go 参数、模块路径、Make 和 CMake 配置。

@@ -23,3 +23,14 @@
 ## 如何贡献
 
 请先阅读[说明文档](CONTRIBUTING.md)。
+
+参见 [Go 统一编译器预览指南](TARSC.zh.md)，了解 tars2go 参数、模块路径、Make 和 CMake 配置。
+
+
+### 安装 IDL 编译器
+
+首次生成代码前执行 `sh tars/tools/tars2go/scripts/install-tarsc.sh`，Windows PowerShell 执行 `.\tars\tools\tars2go\scripts\install-tarsc.ps1`。脚本按 `tarsc.lock` 校验并安装当前主机的编译器。各项目共享 `~/.tars/versions` 或 `TARSC_CACHE_DIR`。离线时追加 `--assets 目录`（PowerShell 用 `-Assets 目录`），提供同批 ZIP。
+
+## TARS v1 Push Callback
+
+以 PushNotice 为例，在订阅前调用 `proxy.TarsSetPushCallback(handler)` 接收字节。也可传入 `demo.NewPushNoticePushCallback(handler)`，此时 handler 接收结构体指针和解码错误。传 nil 注销。带 context 的服务端将结构体字段写入 codec.Buffer，再调用 tars/protocol/push 包的 `push.Send(ctx, buf.ToBytes())`。

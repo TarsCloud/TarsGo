@@ -10,7 +10,18 @@ GO      = ${GOROOT}/bin/go
 
 #-------------------------------------------------------------------------------
 libpath=${subst :, ,$(GOPATH)}
+ifneq (,$(strip $(TARSC_EXECUTABLE)$(TARSC_BIN)))
+ifneq (,$(strip $(TARSC_EXECUTABLE)))
+ifneq (,$(strip $(TARSC_BIN)))
+ifneq ($(realpath $(TARSC_EXECUTABLE)),$(realpath $(TARSC_BIN)))
+$(error Conflicting TARSC_EXECUTABLE and TARSC_BIN)
+endif
+endif
+endif
+TARS2GO := "$(or $(TARSC_EXECUTABLE),$(TARSC_BIN))" --compat=tars2go
+else
 TARS2GO     := $(firstword $(subst :, , $(GOPATH)))/bin/tars2go
+endif
 
 ifeq (,$(findstring -outdir,$(J2GO_FLAG)))
     J2GO_FLAG   += -outdir=vendor
