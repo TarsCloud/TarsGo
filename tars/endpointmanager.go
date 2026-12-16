@@ -182,7 +182,6 @@ type endpointManager struct {
 	activeEpConHash    *consistenthash.ConsistentHash
 	activeEpModHash    *modhash.ModHash
 	freshLock          *sync.Mutex
-	lastInvoke         int64
 	invokeNum          int32
 }
 
@@ -402,7 +401,6 @@ func (e *endpointManager) doFresh() error {
 
 func (e *endpointManager) preInvoke() {
 	atomic.AddInt32(&e.invokeNum, 1)
-	e.lastInvoke = gtime.CurrUnixTime
 }
 
 func (e *endpointManager) postInvoke() {

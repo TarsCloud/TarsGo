@@ -38,7 +38,7 @@ type ServantProxy struct {
 	proto    model.Protocol
 	queueLen int32
 
-	pushCallback func([]byte)
+	pushCallback atomic.Value // func([]byte)
 }
 
 // NewServantProxy creates and initializes a servant proxy
@@ -109,7 +109,7 @@ func (s *ServantProxy) genRequestID() int32 {
 
 // SetPushCallback set callback function for pushing
 func (s *ServantProxy) SetPushCallback(callback func([]byte)) {
-	s.pushCallback = callback
+	s.pushCallback.Store(callback)
 }
 
 // TarsInvoke is used for client invoking server.
@@ -229,19 +229,18 @@ func (s *ServantProxy) doInvoke(ctx context.Context, msg *Message, timeout time.
 	if adp == nil {
 		return errors.New("no adapter Proxy selected:" + msg.Req.SServantName)
 	}
-	if s.queueLen > adp.comm.Client.ObjQueueMax {
+	if atomic.LoadInt32(&s.queueLen) > adp.comm.Client.ObjQueueMax {
 		return errors.New("invoke queue is full:" + msg.Req.SServantName)
 	}
 	ep := adp.GetPoint()
 	current.SetServerIPWithContext(ctx, ep.Host)
 	current.SetServerPortWithContext(ctx, fmt.Sprintf("%v", ep.Port))
 	msg.Adp = adp
-	adp.servantProxy = s
+	adp.servantProxy.Store(s)
 
-	if s.pushCallback != nil {
-		// auto keep alive for push client
-		go adp.onceKeepAlive.Do(adp.autoKeepAlive)
-		adp.pushCallback = s.pushCallback
+	if callback, _ := s.pushCallback.Load().(func([]byte)); callback != nil {
+		adp.pushCallback.Store(&s.pushCallback)
+		adp.onceKeepAlive.Do(func() { go adp.autoKeepAlive() })
 	}
 
 	atomic.AddInt32(&s.queueLen, 1)
