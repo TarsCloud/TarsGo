@@ -1,42 +1,42 @@
 {
-  "version": "1.1.0-dev.2",
-  "commit": "f289ab1e562439d6fef2057fcb0d0a4e2fdb915a",
-  "built_at": "2026-12-16T09:52:25Z",
+  "version": "1.1.0",
+  "commit": "ef70e0959007e8a25d085f779890f00a8b4ceeba",
+  "built_at": "2026-12-17T06:06:21Z",
   "platforms": {
     "darwin-amd64": {
-      "file": "tarsc-v1.1.0-dev.2-darwin-amd64.zip",
-      "sha256": "b5835cbedb20b4a96d2da90ef9ff2ed134ad3ced58d82bab198902d7756b8b1b",
-      "binary_sha256": "dc172c0e24d3af2c921430a030abf38bcb1ca2a6bec993cc428b922c4a4da1e9"
+      "file": "tarsc-v1.1.0-darwin-amd64.zip",
+      "sha256": "a7c59d6304d5c4ef530f47bcf59d29226db32da5a7b05ec802eea1889981e12d",
+      "binary_sha256": "30c024d84ffeaa8674a21986a412e04eb4c541e746781b087283c501ad7ccad8"
     },
     "darwin-arm64": {
-      "file": "tarsc-v1.1.0-dev.2-darwin-arm64.zip",
-      "sha256": "d0f67c4a6e99a1dc764581fa4c6f64b3ffafa33790a5c5872f80f069c9d3de01",
-      "binary_sha256": "10a1ff93cdae57c80b9130e47c761a839fb9e947f0997628ff406a1b734f7149"
+      "file": "tarsc-v1.1.0-darwin-arm64.zip",
+      "sha256": "6ddfb10c6f2b04481f846ef34c080bcede0b0f2addc9316a98c51c3541b73ae0",
+      "binary_sha256": "2c7054aac4cd52fa42c7d2b2a22a603752b8a50ce713312acdb79ee6a909041f"
     },
     "linux-amd64": {
-      "file": "tarsc-v1.1.0-dev.2-linux-amd64.zip",
-      "sha256": "8a5e90178c6b3981750d87c979e0bfc9ecbabea395bb853a5f7467add886a0ef",
-      "binary_sha256": "f822a5a3140cfa446adf50e89ee961aaa6cbe1c24bbd05ee49efe682bab417cd"
+      "file": "tarsc-v1.1.0-linux-amd64.zip",
+      "sha256": "e53e221a152c43d881852b914bf150c33524df54f0e7967266a18ae43bc3ab7a",
+      "binary_sha256": "7ac0e469c9efd7e8ba7adee6e00fc151838ab968345679cbfb43015968a4b54b"
     },
     "linux-arm64": {
-      "file": "tarsc-v1.1.0-dev.2-linux-arm64.zip",
-      "sha256": "226c8b123dcde1158aea26c047f90c942c1b256c223ab07450e3c3434fdbfad0",
-      "binary_sha256": "44496b05e75c5ed206d2509e5d7b0eeb6b5e1d03b936cc4eab4d9be2c2ed2951"
+      "file": "tarsc-v1.1.0-linux-arm64.zip",
+      "sha256": "88bc07015d313c8a76cf2b1a74f35f954bdd4ee9e921445423cbfc71956e00d4",
+      "binary_sha256": "dc1ea6ff3de62e9d3d0a718782de6fd92653161c2645db76a280c725a1fef5f1"
     },
     "linux-armv7": {
-      "file": "tarsc-v1.1.0-dev.2-linux-armv7.zip",
-      "sha256": "e08f3fe875004d50ed59bb2a11b725f4ba44c48405de0676bb082f37cf1326f9",
-      "binary_sha256": "1376ec1ee1d47afef21bcc834ee8de43b0bbdc9b78584a1a8402adb9252f71bc"
+      "file": "tarsc-v1.1.0-linux-armv7.zip",
+      "sha256": "e015b7efbed504ff05282df27a3481f209eb91b8162cb144618548cd744e1953",
+      "binary_sha256": "e328019c29b570c6ce713f22998a496b3fa34b3bcb0d7de3696227e033bc3998"
     },
     "windows-amd64": {
-      "file": "tarsc-v1.1.0-dev.2-windows-amd64.zip",
-      "sha256": "db8339cde8d69237bc04cfad07ba8996a9fd7fc40325793e5f3b6f31508c3332",
-      "binary_sha256": "d2007f633802c19bd8bc192d752226fb9c840ad5f73088b5549eed88e2f430c3"
+      "file": "tarsc-v1.1.0-windows-amd64.zip",
+      "sha256": "e152ee6f49c582c7c45cbe8ff4ae2a4ffb2a0d3b694aa60787f83b0d8772a261",
+      "binary_sha256": "b063b3c93624553beda422c59a70b61bb0e29f3892527077d93f908a321eeb5e"
     },
     "windows-arm64": {
-      "file": "tarsc-v1.1.0-dev.2-windows-arm64.zip",
-      "sha256": "00acf5dd4f1e4d5146bc9cd028bfaa5d8ac3639e2259cc459368049b237c99bf",
-      "binary_sha256": "2c443ac0da87f2f589f931ac6f73fe90365c00fbc40fd14d17910a29c96425dc"
+      "file": "tarsc-v1.1.0-windows-arm64.zip",
+      "sha256": "7faaa6966e17b84726bc5be13e0ec4984d91dd137de22792aac448497cffea84",
+      "binary_sha256": "be7817e7bab6fc1358a9a0fb4ec438a8419c8ff002823ca366ef54b6c98f1719"
     }
   }
 }
