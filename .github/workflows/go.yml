@@ -2,7 +2,7 @@ name: Go
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, codex/tarsc-v1 ]
   pull_request:
     branches: [ master ]
 
@@ -13,13 +13,13 @@ jobs:
 
     steps:
       - name: Set up Go 1.x
-        uses: actions/setup-go@v2
+        uses: actions/setup-go@v5
         with:
-          go-version: ^1.16
+          go-version: 1.25.x
         id: go
 
       - name: Check out code into the Go module directory
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: tars2go
         run: |
@@ -38,5 +38,8 @@ jobs:
           go mod tidy
           go build ./tars
 
+          go test ./tars -run Push
+
       - name: Codecov
+        if: github.ref == 'refs/heads/master'
         uses: codecov/codecov-action@v2
