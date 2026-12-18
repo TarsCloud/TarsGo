@@ -93,10 +93,14 @@ if [ -n "$assets" ]; then
 else
     [ "${TARSC_OFFLINE:-}" != 1 ] || fail "Offline. Use --assets DIRECTORY containing $file"
     case "$version:${TARSC_MIRROR:-}" in *-dev*:) fail "Unpublished build. Use --assets DIRECTORY containing $file or set TARSC_MIRROR" ;; esac
-    mirror=${TARSC_MIRROR:-https://github.com/TarsCloud/protoc/releases/download}
+    if [ -n "${TARSC_MIRROR:-}" ]; then
+        url="${TARSC_MIRROR%/}/v$version/$file"
+    else
+        url="https://maven.cnb.cool/tarsyun/tarsc/-/packages/tars/tarsc/$version/tarsc-$version-$host.zip"
+    fi
     command -v curl >/dev/null || fail "Install curl or pass --assets DIRECTORY"
     curl -fsSL --retry 2 --max-time 120 --proto '=https,http,file' --proto-redir '=https,http' \
-        "${mirror%/}/v$version/$file" -o "$tmp/archive.zip"
+        "$url" -o "$tmp/archive.zip"
 fi
 [ "$(digest "$tmp/archive.zip")" = "$zip_sha" ] || fail "ZIP SHA256 mismatch: $file"
 [ "$(unzip -Z1 "$tmp/archive.zip")" = tarsc ] || fail "Invalid archive contents"

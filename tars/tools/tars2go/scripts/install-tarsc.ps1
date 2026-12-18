@@ -69,8 +69,12 @@ try {
         if ($env:TARSC_OFFLINE -eq '1' -or (!$mirror -and $version -match '-dev')) {
             throw "Offline or unpublished version. Use -Assets DIRECTORY containing $name"
         }
-        if (!$mirror) { $mirror = 'https://github.com/TarsCloud/protoc/releases/download' }
-        Invoke-WebRequest -UseBasicParsing -Uri "$($mirror.TrimEnd('/'))/v$version/$name" -OutFile $zip -TimeoutSec 120
+        $url = if ($mirror) {
+            "$($mirror.TrimEnd('/'))/v$version/$name"
+        } else {
+            "https://maven.cnb.cool/tarsyun/tarsc/-/packages/tars/tarsc/$version/tarsc-$version-$platform.zip"
+        }
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 120
     }
     if ((Get-TarscSha256 $zip) -ne $entry.sha256) { throw "ZIP SHA256 mismatch for $name" }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
