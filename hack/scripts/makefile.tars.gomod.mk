@@ -130,24 +130,35 @@ help:
 	@echo $(HELP)"\n"
 
 #-------------------------------------------------------------------------------
-tars2go:
-ifeq (, $(shell which tars2go))
-	@{ \
-	set -e ;\
-	export GO111MODULE=on; \
-	TARS2GO_TMP_DIR=$$(mktemp -d);\
-	cd $$TARS2GO_DIR;\
-	go mod init tmp;\
-	if [ $(GO_MAJOR_VERSION) -gt $(GO_MAJOR_VERSION16) ]; then  \
-	go install github.com/TarsCloud/TarsGo/tars/tools/tars2go@latest;\
-	else \
-	go get github.com/TarsCloud/TarsGo/tars/tools/tars2go@latest;\
-	fi;\
-	rm -rf $$TARS2GO_TMP_DIR ;\
-	}
-TARS2GO=$(shell go env GOPATH)/bin/tars2go
+TARS2GO_MODULE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../tars/tools/tars2go)
+.PHONY: tars2go
+ifneq (,$(strip $(TARSC_EXECUTABLE)$(TARSC_BIN)))
+ifneq (,$(strip $(TARSC_EXECUTABLE)))
+ifneq (,$(strip $(TARSC_BIN)))
+ifneq ($(realpath $(TARSC_EXECUTABLE)),$(realpath $(TARSC_BIN)))
+$(error Conflicting TARSC_EXECUTABLE and TARSC_BIN)
+endif
+endif
+endif
+TARS2GO := "$(or $(TARSC_EXECUTABLE),$(TARSC_BIN))" --compat=tars2go
 else
-TARS2GO=$(shell which tars2go)
+ifneq (,$(shell command -v tars2go))
+TARS2GO := "$(shell command -v tars2go)"
+else ifneq (,$(wildcard $(TARS2GO_MODULE)/launch.go))
+TARS2GO := "$(or $(shell go env GOBIN),$(firstword $(subst :, ,$(GOPATH)))/bin)/tars2go"
+tars2go:
+	@cd "$(TARS2GO_MODULE)" && GOWORK=off $(GO) install .
+else ifneq (,$(shell command -v tarsc))
+TARS2GO := "$(shell command -v tarsc)" --compat=tars2go
+else
+TARS2GO := "$(or $(shell go env GOBIN),$(firstword $(subst :, ,$(GOPATH)))/bin)/tars2go"
+tars2go:
+ifeq ($(TARSC_OFFLINE),1)
+	@echo "Install the offline tars2go module or set TARSC_EXECUTABLE" >&2; exit 1
+else
+	@GO111MODULE=on $(GO) install github.com/TarsCloud/TarsGo/tars/tools/tars2go@latest
+endif
+endif
 endif
 
 protoc-gen-go:

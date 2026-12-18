@@ -21,3 +21,14 @@ English | [简体中文](README.zh.md)
 ## How to Contribute
 
 [Contribution Guide](CONTRIBUTING.md).
+
+See the [Go compiler preview guide](TARSC.md) for tars2go flags, module paths, Make and CMake.
+
+
+### Install the IDL compiler
+
+Before generating code, run `sh tars/tools/tars2go/scripts/install-tarsc.sh` or `.\tars\tools\tars2go\scripts\install-tarsc.ps1` in Windows PowerShell. The installer verifies the host tool against `tarsc.lock` and shares it through `~/.tars/versions` or `TARSC_CACHE_DIR`. For offline use, pass `--assets DIRECTORY` (PowerShell `-Assets DIRECTORY`) with the matching ZIP.
+
+## TARS v1 Push Callback
+
+Use `proxy.TarsSetPushCallback(handler)` for bytes or wrap a typed handler in `demo.NewPushNoticePushCallback(handler)` when the IDL defines PushNotice. The typed handler takes a struct pointer and a decode error. Register before subscribing and pass nil to unsubscribe. A context-aware servant can write the generated fields to a codec.Buffer and call `push.Send(ctx, buf.ToBytes())` from tars/protocol/push.

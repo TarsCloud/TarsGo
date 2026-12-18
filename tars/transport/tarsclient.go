@@ -32,6 +32,7 @@ type TarsClient struct {
 	conn *connection
 
 	protocol      ClientProtocol
+	pending       interface{ HasPendingRequests() bool }
 	config        *TarsClientConf
 	sendQueue     chan sendMsg
 	sendFailQueue chan sendMsg
@@ -49,7 +50,6 @@ type connection struct {
 	connLock sync.Mutex
 
 	isClosed    bool
-	idleTime    time.Time
 	invokeNum   int32
 	dialTimeout time.Duration
 }
@@ -66,6 +66,7 @@ func NewTarsClient(address string, protocol ClientProtocol, config *TarsClientCo
 		sendQueue:     make(chan sendMsg, config.QueueLen),
 		sendFailQueue: make(chan sendMsg, 1),
 	}
+	client.pending, _ = protocol.(interface{ HasPendingRequests() bool })
 	client.conn = &connection{client: client, isClosed: true, dialTimeout: config.DialTimeout}
 	return client
 }
@@ -98,10 +99,21 @@ func (tc *TarsClient) Send(req []byte) error {
 // Close the client connection with the server.
 func (tc *TarsClient) Close() {
 	w := tc.conn
+	w.connLock.Lock()
+	defer w.connLock.Unlock()
 	if !w.isClosed && w.conn != nil {
 		w.isClosed = true
 		_ = w.conn.Close()
 	}
+}
+
+// Protocols with server-initiated messages track pending calls themselves.
+// Other protocols retain the original one-response-per-write accounting.
+func (c *connection) busy() bool {
+	if c.client.pending != nil {
+		return c.client.pending.HasPendingRequests()
+	}
+	return atomic.LoadInt32(&c.invokeNum) > 0
 }
 
 // GraceClose close client gracefully
@@ -113,8 +125,7 @@ func (tc *TarsClient) GraceClose(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tk.C:
-			TLOG.Debugf("wait grace invoke %d", tc.conn.invokeNum)
-			if atomic.LoadInt32(&tc.conn.invokeNum) <= 0 {
+			if !tc.conn.busy() {
 				tc.Close()
 				return
 			}
@@ -142,7 +153,6 @@ func (c *connection) ReConnect() (err error) {
 				_ = c.conn.(*net.TCPConn).SetKeepAlive(true)
 			}
 		}
-		c.idleTime = time.Now()
 		c.isClosed = false
 		connDone := make(chan bool, 1)
 		go c.recv(c.conn, connDone)
@@ -152,6 +162,7 @@ func (c *connection) ReConnect() (err error) {
 }
 
 func (c *connection) send(conn net.Conn, connDone chan bool) {
+	idleTime := time.Now()
 	var m sendMsg
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -168,24 +179,28 @@ func (c *connection) send(conn net.Conn, connDone chan bool) {
 			select {
 			case m = <-c.client.sendQueue: // Fetch jobs
 			case <-t.C:
-				if c.isClosed {
+				c.connLock.Lock()
+				closed := c.isClosed || c.conn != conn
+				c.connLock.Unlock()
+				if closed {
 					return
 				}
-				// TODO: check one-way invoke for idle detect
-				if c.invokeNum == 0 && c.idleTime.Add(c.client.config.IdleTimeout).Before(time.Now()) {
+				if !c.busy() && idleTime.Add(c.client.config.IdleTimeout).Before(time.Now()) {
 					c.close(conn)
 					return
 				}
 				continue
 			}
 		}
-		atomic.AddInt32(&c.invokeNum, 1)
+		if c.client.pending == nil {
+			atomic.AddInt32(&c.invokeNum, 1)
+		}
 		if c.client.config.WriteTimeout != 0 {
 			if err := conn.SetWriteDeadline(time.Now().Add(c.client.config.WriteTimeout)); err != nil {
 				TLOG.Errorf("set write deadline error: %v", err)
 			}
 		}
-		c.idleTime = time.Now()
+		idleTime = time.Now()
 		_, err := conn.Write(m.req)
 		if err != nil {
 			// TODO add retry times
@@ -225,6 +240,9 @@ func (c *connection) recv(conn net.Conn, connDone chan bool) {
 			if isNoDataError(err) {
 				continue // no data, not error
 			}
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
 			if _, ok := err.(*net.OpError); ok {
 				TLOG.Errorf("net.OpError: %v, error: %v", conn.RemoteAddr(), err)
 				c.close(conn)
@@ -245,7 +263,9 @@ func (c *connection) recv(conn net.Conn, connDone chan bool) {
 				break
 			}
 			if status == PackageFull {
-				atomic.AddInt32(&c.invokeNum, -1)
+				if c.client.pending == nil {
+					atomic.AddInt32(&c.invokeNum, -1)
+				}
 				pkg := make([]byte, pkgLen)
 				copy(pkg, currBuffer[0:pkgLen])
 				currBuffer = currBuffer[pkgLen:]
@@ -266,7 +286,9 @@ func (c *connection) recv(conn net.Conn, connDone chan bool) {
 func (c *connection) close(conn net.Conn) {
 	c.connLock.Lock()
 	defer c.connLock.Unlock()
-	c.isClosed = true
+	if c.conn == conn {
+		c.isClosed = true
+	}
 	if conn != nil {
 		_ = conn.Close()
 	}

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.7 (2026-12-18)
+
+- Keep the tars2go command and delegate generation to signed tarsc v1.1.2. Fix RPC push connections and listener lifecycle handling.
+- 保留 tars2go 命令，使用签名版 tarsc v1.1.2 生成代码。修复 RPC 推送连接和监听器生命周期处理。
+
 ## 1.2.0 (2022/03/07)
 - Support tars-trace @lbbniu #326
 - support rpc keepalive @BeyondWUXF #3

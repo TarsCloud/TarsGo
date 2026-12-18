@@ -33,7 +33,8 @@ func Send(ctx context.Context, data []byte) error {
 		return fmt.Errorf("connection not found")
 	}
 	rsp := &requestf.ResponsePacket{
-		SBuffer: tools.ByteToInt8(data),
+		IVersion: 1,
+		SBuffer:  tools.ByteToInt8(data),
 	}
 	rspData := response2Bytes(rsp)
 	var err error

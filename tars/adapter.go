@@ -20,10 +20,10 @@ import (
 type AdapterProxy struct {
 	resp              sync.Map
 	point             *endpointf.EndpointF
-	tarsClient        *transport.TarsClient
+	tarsClient        atomic.Value // *transport.TarsClient
 	conf              *transport.TarsClientConf
 	comm              *Communicator
-	servantProxy      *ServantProxy
+	servantProxy      atomic.Value // *ServantProxy
 	failCount         int32
 	lastFailCount     int32
 	sendCount         int32
@@ -33,10 +33,10 @@ type AdapterProxy struct {
 	lastBlockTime     int64
 	lastCheckTime     int64
 	lastKeepAliveTime int64
-	pushCallback      func([]byte)
+	pushCallback      atomic.Value // *atomic.Value owned by the subscribed proxy
 	onceKeepAlive     sync.Once
 
-	closed bool
+	closed int32
 }
 
 // NewAdapterProxy create an adapter proxy
@@ -66,14 +66,22 @@ func NewAdapterProxy(objName string, point *endpointf.EndpointF, comm *Communica
 		}
 	}
 	c.conf = conf
-	c.tarsClient = transport.NewTarsClient(fmt.Sprintf("%s:%d", point.Host, point.Port), c, conf)
+	c.tarsClient.Store(transport.NewTarsClient(fmt.Sprintf("%s:%d", point.Host, point.Port), c, conf))
 	c.status = true
 	return c
 }
 
+// HasPendingRequests accounts for requests by ID. Counting received frames
+// would incorrectly treat pushes and duplicate responses as completions.
+func (c *AdapterProxy) HasPendingRequests() bool {
+	pending := false
+	c.resp.Range(func(_, _ interface{}) bool { pending = true; return false })
+	return pending
+}
+
 // ParsePackage : Parse packet from bytes
 func (c *AdapterProxy) ParsePackage(buff []byte) (int, int) {
-	return c.servantProxy.proto.ParsePackage(buff)
+	return c.servantProxy.Load().(*ServantProxy).proto.ParsePackage(buff)
 }
 
 // Recv : Recover read channel when closed for timeout
@@ -85,7 +93,7 @@ func (c *AdapterProxy) Recv(pkg []byte) {
 			TLOG.Error("recv pkg panic:", err)
 		}
 	}()
-	packet, err := c.servantProxy.proto.ResponseUnpack(pkg)
+	packet, err := c.servantProxy.Load().(*ServantProxy).proto.ResponseUnpack(pkg)
 	if err != nil {
 		TLOG.Errorf("decode packet error: %v", err)
 		return
@@ -117,12 +125,12 @@ func (c *AdapterProxy) Recv(pkg []byte) {
 func (c *AdapterProxy) Send(req *requestf.RequestPacket) error {
 	TLOG.Debug("send req:", req.IRequestId)
 	c.sendAdd()
-	sbuf, err := c.servantProxy.proto.RequestPack(req)
+	sbuf, err := c.servantProxy.Load().(*ServantProxy).proto.RequestPack(req)
 	if err != nil {
 		TLOG.Debug("protocol wrong:", req.IRequestId)
 		return err
 	}
-	return c.tarsClient.Send(sbuf)
+	return c.tarsClient.Load().(*transport.TarsClient).Send(sbuf)
 }
 
 // GetPoint get an endpoint
@@ -132,8 +140,8 @@ func (c *AdapterProxy) GetPoint() *endpointf.EndpointF {
 
 // Close the client
 func (c *AdapterProxy) Close() {
-	c.tarsClient.Close()
-	c.closed = true
+	c.tarsClient.Load().(*transport.TarsClient).Close()
+	atomic.StoreInt32(&c.closed, 1)
 }
 
 func (c *AdapterProxy) sendAdd() {
@@ -165,7 +173,7 @@ func (c *AdapterProxy) reset() {
 }
 
 func (c *AdapterProxy) checkActive() (firstTime bool, needCheck bool) {
-	if c.closed {
+	if atomic.LoadInt32(&c.closed) != 0 {
 		return false, false
 	}
 
@@ -193,7 +201,7 @@ func (c *AdapterProxy) checkActive() (firstTime bool, needCheck bool) {
 	// lgt 30s
 	if (now - c.lastBlockTime) >= tryTimeInterval {
 		c.lastBlockTime = now
-		if err := c.tarsClient.ReConnect(); err != nil {
+		if err := c.tarsClient.Load().(*transport.TarsClient).ReConnect(); err != nil {
 			return false, false
 		}
 
@@ -206,8 +214,8 @@ func (c *AdapterProxy) checkActive() (firstTime bool, needCheck bool) {
 func (c *AdapterProxy) onPush(pkg *requestf.ResponsePacket) {
 	if pkg.SResultDesc == reconnectMsg {
 		TLOG.Infof("reconnect %s:%d", c.point.Host, c.point.Port)
-		oldClient := c.tarsClient
-		c.tarsClient = transport.NewTarsClient(fmt.Sprintf("%s:%d", c.point.Host, c.point.Port), c, c.conf)
+		oldClient := c.tarsClient.Load().(*transport.TarsClient)
+		c.tarsClient.Store(transport.NewTarsClient(fmt.Sprintf("%s:%d", c.point.Host, c.point.Port), c, c.conf))
 
 		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*ClientIdleTimeout)
 		defer cancel()
@@ -215,11 +223,14 @@ func (c *AdapterProxy) onPush(pkg *requestf.ResponsePacket) {
 		return
 	}
 	// Support push msg
-	if c.pushCallback == nil {
+	if pkg.IRet != 0 || pkg.CPacketType != basef.TARSNORMAL {
 		return
 	}
-	data := tools.Int8ToByte(pkg.SBuffer)
-	c.pushCallback(data)
+	if source, ok := c.pushCallback.Load().(*atomic.Value); ok {
+		if callback, _ := source.Load().(func([]byte)); callback != nil {
+			callback(tools.Int8ToByte(pkg.SBuffer))
+		}
+	}
 }
 
 func (c *AdapterProxy) autoKeepAlive() {
@@ -227,45 +238,53 @@ func (c *AdapterProxy) autoKeepAlive() {
 	if interval == 0 {
 		interval = time.Minute
 	}
-	for range time.NewTicker(interval).C {
-		if c.closed {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for range ticker.C {
+		if atomic.LoadInt32(&c.closed) != 0 {
 			return
 		}
-		c.doKeepAlive()
+		if source, ok := c.pushCallback.Load().(*atomic.Value); ok {
+			if cb, _ := source.Load().(func([]byte)); cb != nil {
+				c.doKeepAlive()
+			}
+		}
 	}
 }
 
 func (c *AdapterProxy) doKeepAlive() {
-	if c.closed {
+	if atomic.LoadInt32(&c.closed) != 0 {
 		return
 	}
 
-	if c.servantProxy.queueLen > c.comm.Client.ObjQueueMax {
+	proxy, ok := c.servantProxy.Load().(*ServantProxy)
+	if !ok || atomic.LoadInt32(&proxy.queueLen) > c.comm.Client.ObjQueueMax {
 		return
 	}
 
 	now := time.Now().Unix()
-	if now-c.lastKeepAliveTime < int64(c.comm.Client.KeepAliveInterval/1000) {
+	last := atomic.LoadInt64(&c.lastKeepAliveTime)
+	if now-last < int64(c.comm.Client.KeepAliveInterval/1000) ||
+		!atomic.CompareAndSwapInt64(&c.lastKeepAliveTime, last, now) {
 		return
 	}
-	c.lastKeepAliveTime = now
 
 	req := requestf.RequestPacket{
-		IVersion:     c.servantProxy.version,
+		IVersion:     proxy.version,
 		CPacketType:  basef.TARSONEWAY,
-		IRequestId:   c.servantProxy.genRequestID(),
-		SServantName: c.servantProxy.name,
+		IRequestId:   proxy.genRequestID(),
+		SServantName: proxy.name,
 		SFuncName:    "tars_ping",
-		ITimeout:     int32(c.servantProxy.timeout),
+		ITimeout:     int32(proxy.timeout),
 	}
-	msg := &Message{Req: &req, Ser: c.servantProxy}
+	msg := &Message{Req: &req, Ser: proxy}
 	msg.Init()
 
 	msg.Adp = c
-	atomic.AddInt32(&c.servantProxy.queueLen, 1)
+	atomic.AddInt32(&proxy.queueLen, 1)
 	defer func() {
 		CheckPanic()
-		atomic.AddInt32(&c.servantProxy.queueLen, -1)
+		atomic.AddInt32(&proxy.queueLen, -1)
 	}()
 	if err := c.Send(msg.Req); err != nil {
 		c.failAdd()

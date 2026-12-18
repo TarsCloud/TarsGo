@@ -18,6 +18,28 @@ else()
 	set(TARS_PATH "${GOPATH}/bin/tars2go")
 endif()
 
+set(_tarsc "")
+foreach(_var TARSC_EXECUTABLE TARSC_BIN)
+    set(_path "${${_var}}")
+    if(NOT _path)
+        set(_path "$ENV{${_var}}")
+    endif()
+    if(_path)
+        if(NOT IS_ABSOLUTE "${_path}" OR NOT EXISTS "${_path}" OR IS_DIRECTORY "${_path}")
+            message(FATAL_ERROR "${_var} requires an absolute host executable")
+        endif()
+        get_filename_component(_real "${_path}" REALPATH)
+        if(_tarsc AND NOT _tarsc STREQUAL _real)
+            message(FATAL_ERROR "Conflicting TARSC_EXECUTABLE and TARSC_BIN")
+        endif()
+        set(_tarsc "${_real}")
+    endif()
+endforeach()
+if(_tarsc)
+    set(TARS2CPP "${_tarsc}")
+    set(_tarsc_mode --compat=tars2go)
+endif()
+
 set(TARS_WEB_HOST "" CACHE STRING "set web host")
 IF (TARS_WEB_HOST STREQUAL "")
 	set(TARS_WEB_HOST "http://web.tars.com")
@@ -37,33 +59,29 @@ function(gen_tars TARGET)
 
 	file(GLOB_RECURSE TARS_INPUT *.tars)
 
-	set(OUT_TARS_H_LIST)
-
-	if (TARS_INPUT)
-
-		foreach(TARS_FILE ${TARS_INPUT})
-			get_filename_component(TARS_NAME ${TARS_FILE} NAME_WE)
-			get_filename_component(TARS_PATH ${TARS_FILE} PATH)
-
-			set(CUR_TARS_GEN ${TARS_PATH}/${TARS_NAME}.h)
-
-			add_custom_command(
-					OUTPUT ${CUR_TARS_GEN}
-					WORKING_DIRECTORY ${TARS_PATH}
-					COMMAND ${TARS2CPP} -outdir tars-protocol "${TARS_TOOL_FLAG}" "${TARS_FILE}"
-					COMMENT "${TARS2CPP} -outdir tars-protocol ${TARS_TOOL_FLAG} ${TARS_FILE}"
-					DEPENDS ${TARS2CPP} ${TARS_FILE}
-			)
-
-			list(APPEND OUT_TARS_H_LIST ${CUR_TARS_GEN})
-
-		endforeach()
-
-		add_custom_target(${TARGET} ALL DEPENDS ${OUT_TARS_H_LIST})
-
-		set_directory_properties(PROPERTIES ADDITIONAL_MAKE_CLEAN_FILES "${OUT_TARS_H_LIST}")
-
-	endif()
+    # Each invocation can generate several packages, including imported IDLs.
+    # Use a build-tree stamp instead of marking unrelated C++ headers as outputs.
+    set(_stamps)
+    set(_dirs)
+    foreach(_file IN LISTS TARS_INPUT)
+        get_filename_component(_dir "${_file}" DIRECTORY)
+        list(FIND _dirs "${_dir}" _seen)
+        if(_seen EQUAL -1)
+            list(APPEND _dirs "${_dir}")
+            file(GLOB _sources "${_dir}/*.tars")
+            string(MD5 _id "${_dir}")
+            set(_stamp "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}-${_id}.stamp")
+            add_custom_command(OUTPUT "${_stamp}"
+                WORKING_DIRECTORY "${_dir}"
+                COMMAND "${TARS2CPP}" ${_tarsc_mode} -outdir tars-protocol ${TARS_TOOL_FLAG} ${_sources}
+                COMMAND "${CMAKE_COMMAND}" -E touch "${_stamp}"
+                DEPENDS "${TARS2CPP}" ${TARS_INPUT} VERBATIM)
+            list(APPEND _stamps "${_stamp}")
+        endif()
+    endforeach()
+    if(_stamps)
+        add_custom_target(${TARGET} ALL DEPENDS ${_stamps})
+    endif()
 
 endfunction()
 
