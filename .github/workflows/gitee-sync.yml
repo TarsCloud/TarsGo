@@ -12,9 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source code
-        uses: actions/checkout@v1
+        uses: actions/checkout@v6
       - name: Mirror Github to Gitee
-        uses: Yikun/hub-mirror-action@v1.2
+        uses: Yikun/hub-mirror-action@ec47170fa9d126a4bee5a1ab9359845bb1395248 # v1.5
         with:
           src: github/TarsCloud
           dst: gitee/TarsCloud
@@ -22,6 +22,6 @@ jobs:
           dst_token: ${{ secrets.GITEE_TOKEN }}
           account_type: org
           timeout: 600
-          debug: true
+          debug: false
           force_update: true
           static_list: "TarsGo"
