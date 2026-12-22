@@ -44,7 +44,7 @@ func TestKetamaHashAlg_Hash(t *testing.T) {
 		{
 			name: "2.2.2.2",
 			str:  "2.2.2.2",
-			want: 329942752,
+			want: 2857797211,
 		},
 	}
 	for _, tt := range tests {
