@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"strconv"
 	"time"
 
 	"github.com/TarsCloud/TarsGo/tars/protocol"
@@ -101,7 +102,10 @@ func (s *Protocol) Invoke(ctx context.Context, req []byte) (rsp []byte) {
 		TLOG.Errorf("handle queue timeout, obj:%s, func:%s, recv time:%d, now:%d, timeout:%d, cost:%d,  addr:(%s:%s), reqId:%d, err: %v",
 			reqPackage.SServantName, reqPackage.SFuncName, recvPkgTs, now, reqPackage.ITimeout, now-recvPkgTs, ip, port, reqPackage.IRequestId, ctx.Err())
 	default:
-		if reqPackage.SFuncName != "tars_ping" { // not tars_ping, normal business call branch
+		if reqPackage.IVersion == 2 {
+			rspPackage.IRet = basef.TARSSERVERDECODEERR
+			rspPackage.SResultDesc = "unsupported TUP v2"
+		} else if reqPackage.SFuncName != "tars_ping" { // not tars_ping, normal business call branch
 			if s.withContext {
 				if ok = current.SetRequestStatus(ctx, reqPackage.Status); !ok {
 					TLOG.Error("Set request status in context fail!")
@@ -162,6 +166,17 @@ func (s *Protocol) req2Byte(rsp *requestf.ResponsePacket) []byte {
 	req.Context = rsp.Context
 	req.Status = rsp.Status
 	req.SBuffer = rsp.SBuffer
+	if len(req.SBuffer) == 0 {
+		req.SBuffer = []int8{8, 12} // tag 0, empty attribute map
+	}
+	if rsp.IRet != 0 {
+		req.Status = make(map[string]string, len(rsp.Status)+2)
+		for k, v := range rsp.Status {
+			req.Status[k] = v
+		}
+		req.Status["STATUS_RESULT_CODE"] = strconv.Itoa(int(rsp.IRet))
+		req.Status["STATUS_RESULT_DESC"] = rsp.SResultDesc
+	}
 
 	os := codec.NewBuffer()
 	req.WriteTo(os)
@@ -175,7 +190,7 @@ func (s *Protocol) req2Byte(rsp *requestf.ResponsePacket) []byte {
 }
 
 func (s *Protocol) rsp2Byte(rsp *requestf.ResponsePacket) []byte {
-	if rsp.IVersion == basef.TUPVERSION {
+	if rsp.IVersion == 2 || rsp.IVersion == basef.TUPVERSION {
 		return s.req2Byte(rsp)
 	}
 	os := codec.NewBuffer()
@@ -203,6 +218,7 @@ func (s *Protocol) InvokeTimeout(pkg []byte) []byte {
 	is := codec.NewReader(pkg[4:])
 	reqPackage.ReadFrom(is)
 	rspPackage.IRequestId = reqPackage.IRequestId
+	rspPackage.IVersion = reqPackage.IVersion
 	rspPackage.IRet = 1
 	rspPackage.SResultDesc = "server invoke timeout"
 	return s.rsp2Byte(&rspPackage)
