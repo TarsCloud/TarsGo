@@ -78,32 +78,69 @@ command -v unzip >/dev/null || fail "Install unzip to extract $file"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tarsc.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
+# CNB uses a different basename from the release lock. Accept both locally.
+cnb_file=tarsc-$version-$host.zip
+cnb_url=https://maven.cnb.cool/tarsyun/tarsc/-/packages/tars/tarsc/$version/$cnb_file
+install_error() {
+    {
+        printf 'Failed to install tarsc %s (%s).\nReason: %s\n' "$version" "$host" "$1"
+        if [ -n "${TARSC_ASSETS_DIR:-}" ] && [ -z "$assets" ]; then
+            printf 'Local directory: %s\n' "$TARSC_ASSETS_DIR"
+        fi
+        case "$version" in
+            *-dev*) printf 'Obtain %s from the matching development build.\n' "$file" ;;
+            *) printf 'Download on a connected machine:\n  %s\n' "$cnb_url" ;;
+        esac
+        printf 'Copy the ZIP to a local directory (e.g. /path/to/assets) as %s or %s.\n' "$file" "$cnb_file"
+        printf 'Set TARSC_ASSETS_DIR and retry the build:\n  export TARSC_ASSETS_DIR="/path/to/assets"\n'
+        printf 'Or install manually before retrying:\n'
+        if [ "${TARSC_GO_LAUNCHER:-}" = 1 ]; then
+            printf '  tars2go --install-tarsc --assets "/path/to/assets"\n'
+        else
+            printf '  sh "%s/install-tarsc.sh" --assets "/path/to/assets"\n' "$here"
+        fi
+        printf 'For online builds, check the network or configure TARSC_MIRROR (v%s/%s).\n' "$version" "$file"
+    } >&2
+    exit 1
+}
+find_zip() {
+    for name in "$file" "$cnb_file"; do
+        if [ -f "$1/$name" ]; then archive=$1/$name; return 0; fi
+    done
+    return 1
+}
+archive=
+if [ -n "$assets" ]; then
+    find_zip "$assets" || install_error "Missing $file in $assets"
+elif [ -n "${TARSC_ASSETS_DIR:-}" ]; then
+    find_zip "$TARSC_ASSETS_DIR" || :
+fi
 # An unpublished development checkout can use the adjacent verified build.
-if [ -z "$assets" ] && [ -z "${TARSC_MIRROR:-}" ]; then
+if [ -z "$archive" ] && [ -z "${TARSC_MIRROR:-}" ]; then
     case "$version" in *-dev*)
         for root in "$here"/../.. "$here"/../../.. "$here"/../../../.. "$here"/../../../../..; do
-            if [ -f "$root/protoc/dist/$file" ]; then assets=$root/protoc/dist; break; fi
+            find_zip "$root/protoc/dist" && break
         done ;;
     esac
+    if [ -z "$archive" ]; then find_zip "$here/.." || :; fi
 fi
-if [ -z "$assets" ] && [ -f "$here/../$file" ] && [ -z "${TARSC_MIRROR:-}" ]; then
-    assets=$here/..
-fi
-if [ -n "$assets" ]; then
-    cp "$assets/$file" "$tmp/archive.zip"
+if [ -n "$archive" ]; then
+    cp -- "$archive" "$tmp/archive.zip" || install_error "Cannot read $archive"
 else
-    [ "${TARSC_OFFLINE:-}" != 1 ] || fail "Offline. Use --assets DIRECTORY containing $file"
-    case "$version:${TARSC_MIRROR:-}" in *-dev*:) fail "Unpublished build. Use --assets DIRECTORY containing $file or set TARSC_MIRROR" ;; esac
+    [ "${TARSC_OFFLINE:-}" != 1 ] || install_error "Offline (TARSC_OFFLINE=1). No local ZIP found."
+    case "$version:${TARSC_MIRROR:-}" in *-dev*:) install_error "Unpublished build. No local ZIP found." ;; esac
     if [ -n "${TARSC_MIRROR:-}" ]; then
         url="${TARSC_MIRROR%/}/v$version/$file"
     else
-        url="https://maven.cnb.cool/tarsyun/tarsc/-/packages/tars/tarsc/$version/tarsc-$version-$host.zip"
+        url=$cnb_url
     fi
-    command -v curl >/dev/null || fail "Install curl or pass --assets DIRECTORY"
-    curl -fsSL --retry 2 --max-time 120 --proto '=https,http,file' --proto-redir '=https,http' \
-        "$url" -o "$tmp/archive.zip"
+    command -v curl >/dev/null || install_error "Install curl to download tarsc."
+    if ! reason=$(curl -fsSL --retry 2 --max-time 120 --proto '=https,http,file' --proto-redir '=https,http' \
+        "$url" -o "$tmp/archive.zip" 2>&1); then
+        install_error "Download failed. $reason"
+    fi
 fi
-[ "$(digest "$tmp/archive.zip")" = "$zip_sha" ] || fail "ZIP SHA256 mismatch: $file"
+[ "$(digest "$tmp/archive.zip")" = "$zip_sha" ] || install_error "ZIP SHA256 mismatch: ${archive:-$file}"
 [ "$(unzip -Z1 "$tmp/archive.zip")" = tarsc ] || fail "Invalid archive contents"
 unzip -p "$tmp/archive.zip" tarsc > "$tmp/tarsc"
 chmod 700 "$tmp/tarsc"

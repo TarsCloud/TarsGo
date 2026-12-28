@@ -53,6 +53,8 @@ func install(args []string, ensure bool) error {
 		}
 		cmd = exec.Command("powershell.exe", append([]string{"-NoProfile", "-NonInteractive", "-File", path}, args...)...)
 	}
+	// The embedded script is temporary. Show the persistent launcher in recovery instructions.
+	cmd.Env = append(os.Environ(), "TARSC_GO_LAUNCHER=1")
 	cmd.Stderr = os.Stderr
 	if !ensure {
 		cmd.Stdout = os.Stdout

@@ -50,36 +50,78 @@ if ($Resolve -or ($Ensure -and $env:TARSC_AUTO_INSTALL -eq '0')) {
     exit 1
 }
 $mirror = $env:TARSC_MIRROR
-if (!$Assets -and !$mirror -and $version -match '-dev') {
+$cnbName = "tarsc-$version-$platform.zip"
+$cnbUrl = "https://maven.cnb.cool/tarsyun/tarsc/-/packages/tars/tarsc/$version/$cnbName"
+function Stop-TarscInstall([string]$Reason) {
+    $hint = if ($version -match '-dev') {
+        "Obtain $name from the matching development build."
+    } else {
+        "Download on a connected machine:`n  $cnbUrl"
+    }
+    $manual = if ($env:TARSC_GO_LAUNCHER -eq '1') {
+        "tars2go --install-tarsc --assets 'C:\Tars\assets'"
+    } else {
+        $quoted = $PSCommandPath.Replace("'", "''")
+        "& '$quoted' -Assets 'C:\Tars\assets'"
+    }
+    [Console]::Error.WriteLine("Failed to install tarsc $version ($platform).`nReason: $Reason")
+    if ($env:TARSC_ASSETS_DIR -and !$Assets) {
+        [Console]::Error.WriteLine("Local directory: $env:TARSC_ASSETS_DIR")
+    }
+    [Console]::Error.WriteLine(@"
+$hint
+Copy the ZIP to a local directory as $name or $cnbName.
+Set TARSC_ASSETS_DIR and retry the build:
+  `$env:TARSC_ASSETS_DIR = 'C:\Tars\assets'
+Or install manually before retrying:
+  $manual
+For online builds, check the network or configure TARSC_MIRROR (v$version/$name).
+"@)
+    exit 1
+}
+function Find-TarscZip([string]$Directory) {
+    foreach ($file in @($name, $cnbName)) {
+        $path = [IO.Path]::Combine($Directory, $file)
+        if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
+    }
+}
+$localZip = $null
+if ($Assets) {
+    $localZip = Find-TarscZip $Assets
+    if (!$localZip) { Stop-TarscInstall "Missing $name in $Assets" }
+} elseif ($env:TARSC_ASSETS_DIR) {
+    $localZip = Find-TarscZip $env:TARSC_ASSETS_DIR
+}
+if (!$localZip -and !$mirror -and $version -match '-dev') {
     $parent = Split-Path $PSScriptRoot
     for ($i=0; $i -lt 4 -and $parent; $i++) {
         $parent = Split-Path $parent
         if (!$parent) { break }
-        $local = Join-Path $parent 'protoc\dist'
-        if (Test-Path -LiteralPath (Join-Path $local $name)) { $Assets = $local; break }
+        $localZip = Find-TarscZip (Join-Path $parent 'protoc\dist')
+        if ($localZip) { break }
     }
 }
-if (!$Assets -and !$mirror -and (Test-Path -LiteralPath (Join-Path (Split-Path $PSScriptRoot) $name))) {
-    $Assets = Split-Path $PSScriptRoot
+if (!$localZip -and !$mirror) {
+    $localZip = Find-TarscZip (Split-Path $PSScriptRoot)
 }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     $zip = Join-Path $tmp 'archive.zip'
-    if ($Assets) {
-        Copy-Item -LiteralPath (Join-Path $Assets $name) -Destination $zip
+    if ($localZip) {
+        try { Copy-Item -LiteralPath $localZip -Destination $zip }
+        catch { Stop-TarscInstall "Cannot read $localZip. $($_.Exception.Message)" }
     } else {
-        if ($env:TARSC_OFFLINE -eq '1' -or (!$mirror -and $version -match '-dev')) {
-            throw "Offline or unpublished version. Use -Assets DIRECTORY containing $name"
-        }
-        $url = if ($mirror) {
-            "$($mirror.TrimEnd('/'))/v$version/$name"
-        } else {
-            "https://maven.cnb.cool/tarsyun/tarsc/-/packages/tars/tarsc/$version/tarsc-$version-$platform.zip"
-        }
-        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 120
+        if ($env:TARSC_OFFLINE -eq '1') { Stop-TarscInstall "Offline (TARSC_OFFLINE=1). No local ZIP found." }
+        if (!$mirror -and $version -match '-dev') { Stop-TarscInstall "Unpublished build. No local ZIP found." }
+        $url = if ($mirror) { "$($mirror.TrimEnd('/'))/v$version/$name" } else { $cnbUrl }
+        try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 120 }
+        catch { Stop-TarscInstall "Download failed. $($_.Exception.Message)" }
     }
-    if ((Get-TarscSha256 $zip) -ne $entry.sha256) { throw "ZIP SHA256 mismatch for $name" }
+    if ((Get-TarscSha256 $zip) -ne $entry.sha256) {
+        $source = if ($localZip) { $localZip } else { $name }
+        Stop-TarscInstall "ZIP SHA256 mismatch: $source"
+    }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($zip)
     $exe = Join-Path $tmp 'tarsc.exe'
