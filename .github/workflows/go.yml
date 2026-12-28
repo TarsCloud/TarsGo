@@ -2,7 +2,7 @@ name: Go
 
 on:
   push:
-    branches: [ master, codex/tarsc-v1 ]
+    branches: [ master, main, codex/tarsc-v1 ]
   pull_request:
     branches: [ master ]
 
