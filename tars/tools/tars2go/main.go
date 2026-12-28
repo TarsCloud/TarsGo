@@ -15,7 +15,7 @@ import (
 //go:embed tarsc.lock scripts/install-tarsc.sh scripts/install-tarsc.ps1
 var bootstrap embed.FS
 
-func install(args []string) error {
+func install(args []string, ensure bool) error {
 	if len(args) != 0 && (len(args) != 2 || args[0] != "--assets") {
 		return fmt.Errorf("usage: tars2go --install-tarsc [--assets DIRECTORY]")
 	}
@@ -41,14 +41,22 @@ func install(args []string) error {
 		}
 	}
 	path := filepath.Join(dir, script)
+	if ensure {
+		args = []string{"--ensure"}
+	}
 	cmd := exec.Command("sh", append([]string{path}, args...)...)
 	if runtime.GOOS == "windows" {
-		if len(args) > 0 {
+		if ensure {
+			args[0] = "-Ensure"
+		} else if len(args) > 0 {
 			args[0] = "-Assets"
 		}
 		cmd = exec.Command("powershell.exe", append([]string{"-NoProfile", "-NonInteractive", "-File", path}, args...)...)
 	}
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stderr = os.Stderr
+	if !ensure {
+		cmd.Stdout = os.Stdout
+	}
 	return cmd.Run()
 }
 
@@ -111,6 +119,14 @@ func compiler() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if valid(path) {
+		return path, nil
+	}
+	if os.Getenv("TARSC_AUTO_INSTALL") != "0" {
+		if err := install(nil, true); err != nil {
+			return "", fmt.Errorf("install tarsc: %w", err)
+		}
+	}
 	if !valid(path) {
 		return "", fmt.Errorf("missing tarsc %s (%s). Run: %q --install-tarsc", spec.Version, host, os.Args[0])
 	}
@@ -120,7 +136,7 @@ func compiler() (string, error) {
 func main() {
 	var err error
 	if len(os.Args) > 1 && os.Args[1] == "--install-tarsc" {
-		err = install(os.Args[2:])
+		err = install(os.Args[2:], false)
 	} else {
 		var tool string
 		tool, err = compiler()

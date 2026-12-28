@@ -10,7 +10,12 @@ GO      = ${GOROOT}/bin/go
 
 #-------------------------------------------------------------------------------
 libpath=${subst :, ,$(GOPATH)}
-ifneq (,$(strip $(TARSC_EXECUTABLE)$(TARSC_BIN)))
+TARS2GO_MODULE := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../../tars/tools/tars2go)
+# Use this checkout's lock even if another launcher is on PATH.
+ifneq (,$(wildcard $(TARS2GO_MODULE)/scripts/install-tarsc.sh))
+export TARSC_EXECUTABLE TARSC_BIN
+TARS2GO := tool=$$(sh "$(TARS2GO_MODULE)/scripts/install-tarsc.sh" --ensure) && "$$tool" --compat=tars2go
+else ifneq (,$(strip $(TARSC_EXECUTABLE)$(TARSC_BIN)))
 ifneq (,$(strip $(TARSC_EXECUTABLE)))
 ifneq (,$(strip $(TARSC_BIN)))
 ifneq ($(realpath $(TARSC_EXECUTABLE)),$(realpath $(TARSC_BIN)))
@@ -56,7 +61,7 @@ $(TARGET): TARSBUILD $(GO_SRC)
 #----------------------------------------------------------------------------------
 ifneq ($(strip $(TARS_SRC)),)
 TARSBUILD: $(TARS_SRC)
-	@echo -e "\e[33;1m$(TARS2GO)\e[0m \e[36;1m ${TARS_SRC} \e[0m..."
+	@echo -e "\e[33;1mtars2go\e[0m \e[36;1m ${TARS_SRC} \e[0m..."
 	$(TARS2GO) $(J2GO_FLAG) $(TARS_SRC)
 else
 TARSBUILD: $(TARS_SRC)

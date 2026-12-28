@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([switch]$Resolve, [string]$Assets)
+param([switch]$Resolve, [switch]$Ensure, [string]$Assets)
+if (($Ensure -and $Resolve) -or ($Assets -and ($Resolve -or $Ensure))) {
+    throw 'Use only one of -Ensure, -Resolve or -Assets DIRECTORY'
+}
 $ErrorActionPreference = 'Stop'
 $lock = Join-Path (Split-Path $PSScriptRoot) 'tarsc.lock'
 $spec = Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json
@@ -40,7 +43,7 @@ $cache = $env:TARSC_CACHE_DIR
 if (!$cache) { $cache = Join-Path $env:USERPROFILE '.tars\versions' }
 $dest = [IO.Path]::GetFullPath((Join-Path $cache "$version\$platform\$($entry.binary_sha256)\tarsc.exe"))
 if (Test-Compiler $dest) { return $dest }
-if ($Resolve) {
+if ($Resolve -or ($Ensure -and $env:TARSC_AUTO_INSTALL -eq '0')) {
     [Console]::Error.WriteLine("Missing tarsc $version ($platform). Install it and retry the build.")
     $quoted = $PSCommandPath.Replace("'", "''")
     [Console]::Error.WriteLine("  & '$quoted'")
@@ -87,6 +90,6 @@ try {
     if (!(Test-Compiler $exe)) { throw 'Executable SHA256 mismatch' }
     & $exe share --lock $lock | Out-Null
     if ($LASTEXITCODE -ne 0 -or !(Test-Compiler $dest)) { throw "Cannot install into $cache" }
-    [Console]::Error.WriteLine("Installed tarsc $version at $dest. Retry the build.")
+    [Console]::Error.WriteLine("Installed tarsc $version at $dest.")
     return $dest
 } finally { Remove-Item -Recurse -Force -LiteralPath $tmp }

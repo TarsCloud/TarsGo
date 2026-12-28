@@ -18,6 +18,8 @@ else()
 	set(TARS_PATH "${GOPATH}/bin/tars2go")
 endif()
 
+get_filename_component(_tars2go_cmake "${CMAKE_CURRENT_LIST_DIR}" REALPATH)
+set(_tars2go_module "${_tars2go_cmake}/../../tars/tools/tars2go")
 set(_tarsc "")
 foreach(_var TARSC_EXECUTABLE TARSC_BIN)
     set(_path "${${_var}}")
@@ -58,6 +60,29 @@ FILE(WRITE ${TARS_TAR} "")
 function(gen_tars TARGET)
 
 	file(GLOB_RECURSE TARS_INPUT *.tars)
+
+    # Standalone copies use the installed launcher. Source builds have a lock.
+    if(TARS_INPUT AND EXISTS "${_tars2go_module}/tarsc.lock")
+        if(CMAKE_HOST_WIN32)
+            set(_script "${_tars2go_module}/scripts/install-tarsc.ps1")
+            set(_ensure powershell.exe -NoProfile -NonInteractive -File "${_script}" -Ensure)
+        else()
+            set(_script "${_tars2go_module}/scripts/install-tarsc.sh")
+            set(_ensure sh "${_script}" --ensure)
+        endif()
+        set(_env)
+        if(_tarsc)
+            list(APPEND _env "TARSC_EXECUTABLE=${_tarsc}" "TARSC_BIN=${_tarsc}")
+        endif()
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${_env} ${_ensure}
+            RESULT_VARIABLE _rc OUTPUT_VARIABLE TARS2CPP OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(NOT "${_rc}" STREQUAL "0" OR NOT EXISTS "${TARS2CPP}")
+            message(FATAL_ERROR "Cannot resolve the locked host tarsc")
+        endif()
+        set(_tarsc_mode --compat=tars2go)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+            "${_script}" "${_tars2go_module}/tarsc.lock" "${TARS2CPP}")
+    endif()
 
     # Each invocation can generate several packages, including imported IDLs.
     # Use a build-tree stamp instead of marking unrelated C++ headers as outputs.

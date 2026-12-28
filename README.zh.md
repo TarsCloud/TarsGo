@@ -29,7 +29,7 @@
 
 ### 安装 IDL 编译器
 
-首次生成代码前执行 `sh tars/tools/tars2go/scripts/install-tarsc.sh`，Windows PowerShell 执行 `.\tars\tools\tars2go\scripts\install-tarsc.ps1`。脚本按 `tarsc.lock` 校验并安装当前主机的编译器。各项目共享 `~/.tars/versions` 或 `TARSC_CACHE_DIR`。离线时追加 `--assets 目录`（PowerShell 用 `-Assets 目录`），提供同批 ZIP。
+构建或生成代码时默认按需安装锁定版本的编译器。设置环境变量 `TARSC_AUTO_INSTALL=0` 可仅使用已安装的工具，设置 `TARSC_OFFLINE=1` 可禁止下载。手动安装可执行 `sh tars/tools/tars2go/scripts/install-tarsc.sh`，Windows PowerShell 执行 `.\tars\tools\tars2go\scripts\install-tarsc.ps1`。脚本按 `tarsc.lock` 校验并安装当前主机的编译器。各项目共享 `~/.tars/versions` 或 `TARSC_CACHE_DIR`。离线时追加 `--assets 目录`（PowerShell 用 `-Assets 目录`），提供同批 ZIP。
 
 ## TARS v1 Push Callback
 

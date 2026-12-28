@@ -9,8 +9,9 @@ resolve=0
 case $#:${1-} in
     0:) ;;
     1:--resolve) resolve=1 ;;
+    1:--ensure) if [ "${TARSC_AUTO_INSTALL:-1}" = 0 ]; then resolve=1; fi ;;
     2:--assets) assets=$2; [ -d "$assets" ] || fail "Missing assets directory: $assets" ;;
-    *) fail "Usage: sh $0 [--resolve | --assets DIRECTORY]" ;;
+    *) fail "Usage: sh $0 [--ensure | --resolve | --assets DIRECTORY]" ;;
 esac
 case $(uname -s) in
     Darwin) os=darwin ;;
@@ -109,5 +110,5 @@ chmod 700 "$tmp/tarsc"
 valid "$tmp/tarsc" || fail "Executable SHA256 mismatch: $file"
 "$tmp/tarsc" share --lock "$lock" >/dev/null
 valid "$dest" || fail "Cannot install into $cache. Check permissions or set TARSC_CACHE_DIR."
-echo "Installed tarsc $version at $dest. Retry the build." >&2
+echo "Installed tarsc $version at $dest." >&2
 found "$dest"

@@ -2,9 +2,10 @@
 
 Run from the TarsGo root with Go 1.16+ on a supported host. The launcher embeds the lock and installation scripts only. Install the updated launcher to keep existing `//go:generate tars2go ...` directives. For generation alone, run `"$TARSC_EXECUTABLE" --compat=tars2go` directly without installing Go.
 
+The launcher installs tarsc on demand. Set `TARSC_AUTO_INSTALL=0` to disable this or preinstall offline with `tars2go --install-tarsc --assets DIRECTORY`.
+
 ```sh
 unset TARSC_EXECUTABLE TARSC_BIN
-sh tars/tools/tars2go/scripts/install-tarsc.sh
 (cd tars/tools/tars2go && go install .)
 export PATH="${GOBIN:-$(go env GOPATH)/bin}:$PATH"
 (cd examples/Tars2Go && tars2go -include=base -outdir=tars-protocol -module demo demo.tars)
