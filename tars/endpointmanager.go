@@ -22,7 +22,6 @@ import (
 	"github.com/TarsCloud/TarsGo/tars/selector/modhash"
 	"github.com/TarsCloud/TarsGo/tars/selector/roundrobin"
 	"github.com/TarsCloud/TarsGo/tars/util/endpoint"
-	"github.com/TarsCloud/TarsGo/tars/util/gtime"
 )
 
 // EndpointManager interface of naming system
@@ -140,7 +139,7 @@ func (g *globalManager) updateEndpoints() {
 		svrCfg := g.app.ServerConfig()
 		if svrCfg != nil && svrCfg.DataPath != "" {
 			cachePath := filepath.Join(svrCfg.DataPath, svrCfg.Server) + ".tarsdat"
-			g.app.appCache.ModifyTime = gtime.CurrDateTime
+			g.app.appCache.ModifyTime = time.Now().Format("2006-01-02 15:04:05")
 			objCache := make([]ObjCache, len(eps))
 			for i, e := range eps {
 				objCache[i].Name = e.objName

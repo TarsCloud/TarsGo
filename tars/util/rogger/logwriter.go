@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
-
-	"github.com/TarsCloud/TarsGo/tars/util/gtime"
 )
 
 // DAY for rotate log by day
@@ -57,7 +55,7 @@ type HourWriter struct {
 type DateType uint8
 
 func reOpenFile(path string, currFile **os.File, openTime *int64) {
-	*openTime = gtime.CurrUnixTime
+	*openTime = time.Now().Unix()
 	if *currFile != nil {
 		(*currFile).Close()
 	}
@@ -79,7 +77,7 @@ func (w *ConsoleWriter) NeedPrefix() bool {
 
 // Write for writing []byte to the writer.
 func (w *RollFileWriter) Write(v []byte) {
-	if w.currFile == nil || w.openTime+10 < gtime.CurrUnixTime {
+	if w.currFile == nil || w.openTime+10 < time.Now().Unix() {
 		fullPath := filepath.Join(w.logpath, w.name+".log")
 		reOpenFile(fullPath, &w.currFile, &w.openTime)
 	}
@@ -142,7 +140,7 @@ func (w *DateWriter) Write(v []byte) {
 		fullPath := filepath.Join(w.logpath, w.name+"_"+w.currDate+".log")
 		reOpenFile(fullPath, &w.currFile, &w.openTime)
 	}
-	if w.currFile == nil || w.openTime+10 < gtime.CurrUnixTime {
+	if w.currFile == nil || w.openTime+10 < time.Now().Unix() {
 		fullPath := filepath.Join(w.logpath, w.name+"_"+w.currDate+".log")
 		reOpenFile(fullPath, &w.currFile, &w.openTime)
 	}
@@ -196,7 +194,7 @@ func (w *DateWriter) cleanOldLogs() {
 
 func (w *DateWriter) getCurrDate() string {
 	if w.dateType == HOUR {
-		return gtime.CurrDateHour
+		return time.Now().Format("2006010215")
 	}
-	return gtime.CurrDateDay // DAY
+	return time.Now().Format("20060102") // DAY
 }

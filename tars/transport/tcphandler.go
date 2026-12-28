@@ -16,7 +16,6 @@ import (
 	"github.com/TarsCloud/TarsGo/tars/util/current"
 	"github.com/TarsCloud/TarsGo/tars/util/gpool"
 	"github.com/TarsCloud/TarsGo/tars/util/grace"
-	"github.com/TarsCloud/TarsGo/tars/util/gtime"
 )
 
 type tcpHandler struct {
@@ -226,7 +225,7 @@ func (t *tcpHandler) recv(connSt *connInfo) {
 	cfg := t.config
 	buffer := make([]byte, 1024*4)
 	var currBuffer []byte // need a deep copy of buffer
-	connSt.idleTime = gtime.CurrUnixTime
+	connSt.idleTime = time.Now().Unix()
 	var n int
 	var err error
 	for {

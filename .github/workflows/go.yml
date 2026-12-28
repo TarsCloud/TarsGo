@@ -38,7 +38,7 @@ jobs:
           go mod tidy
           go build ./tars
 
-          go test ./tars -run Push
+          go test -race -count=1 -timeout=3m ./tars/...
 
       - name: Codecov
         if: github.ref == 'refs/heads/master'
